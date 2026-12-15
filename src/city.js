@@ -146,7 +146,7 @@ function addCollider(colliders, x0, z0, x1, z1) {
   colliders.push({ x0, z0, x1, z1 });
 }
 
-function makeCar(rand) {
+export function makeCar(rand) {
   const g = new THREE.Group();
   const colors = [0x992222, 0x223366, 0xdddddd, 0x222222, 0x777777, 0x2a6e4f, 0xb07830, 0x50424e];
   const bodyMat = new THREE.MeshStandardMaterial({
@@ -201,6 +201,27 @@ function makeTree(rand) {
   return g;
 }
 
+function makeBench() {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6e5238, roughness: 0.9 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x2c2f33, roughness: 0.5, metalness: 0.6 });
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 0.55), woodMat);
+  seat.position.y = 0.48;
+  seat.castShadow = true;
+  g.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.5, 0.07), woodMat);
+  back.position.set(0, 0.78, -0.26);
+  back.rotation.x = -0.15;
+  back.castShadow = true;
+  g.add(back);
+  for (const lx of [-0.75, 0.75]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.48, 0.5), metalMat);
+    leg.position.set(lx, 0.24, 0);
+    g.add(leg);
+  }
+  return g;
+}
+
 function makeStreetlight(bulbMat) {
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ color: 0x3a3f44, roughness: 0.6, metalness: 0.5 });
@@ -217,7 +238,7 @@ function makeStreetlight(bulbMat) {
   return g;
 }
 
-function buildCafe(scene, colliders, cx, cz) {
+function buildCafe(scene, colliders, cx, cz, game, doors, interactables) {
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xb8a98c, roughness: 0.85 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x9fc2d8,
@@ -301,7 +322,6 @@ function buildCafe(scene, colliders, cx, cz) {
     addCollider(colliders, cx + tx - 0.8, cz + tz - 0.8, cx + tx + 0.8, cz + tz + 0.8);
   }
 
-  const interiorLights = [];
   for (const [lx, lz] of [[-4, 0], [4, 0]]) {
     const lamp = new THREE.Mesh(
       new THREE.SphereGeometry(0.14, 10, 8),
@@ -312,17 +332,239 @@ function buildCafe(scene, colliders, cx, cz) {
     const light = new THREE.PointLight(0xffe8c0, 12, 15, 2);
     light.position.set(cx + lx, wallH - 0.5, cz + lz);
     scene.add(light);
-    interiorLights.push(light);
   }
-  return interiorLights;
+
+  const panelGeo = new THREE.BoxGeometry(1.3, 2.4, 0.06);
+  const panelL = new THREE.Mesh(panelGeo, glassMat);
+  panelL.position.set(cx - 0.65, 1.2, cz + southZ);
+  const panelR = new THREE.Mesh(panelGeo, glassMat);
+  panelR.position.set(cx + 0.65, 1.2, cz + southZ);
+  scene.add(panelL, panelR);
+
+  const door = {
+    x: cx,
+    z: cz + southZ,
+    auto: true,
+    offset: 0,
+    target: 0,
+    update(dt) {
+      const diff = this.target - this.offset;
+      this.offset += Math.sign(diff) * Math.min(Math.abs(diff), dt * 2.2);
+      panelL.position.x = cx - 0.65 - this.offset;
+      panelR.position.x = cx + 0.65 + this.offset;
+    },
+    collider() {
+      return this.offset < 0.4
+        ? { x0: cx - 1.4, z0: cz + southZ - 0.15, x1: cx + 1.4, z1: cz + southZ + 0.15 }
+        : null;
+    }
+  };
+  doors.push(door);
+
+  interactables.push({
+    x: cx - 3,
+    z: cz + 1.4,
+    radius: 2,
+    label: () => 'Buy a coffee — $4  [E]',
+    action() {
+      if (game.wallet < 4) return 'Not enough money';
+      game.wallet -= 4;
+      game.coffeeUntil = game.time + 90;
+      return 'Coffee bought — you feel energized';
+    }
+  });
+  interactables.push({
+    x: cx + 6.5,
+    z: cz + 3.5,
+    radius: 2.2,
+    label: () =>
+      game.time >= game.workReadyAt ? 'Work a barista shift — +$140  [E]' : 'Too tired — come back later',
+    action() {
+      if (game.time < game.workReadyAt) return 'You are too tired right now';
+      game.workReadyAt = game.time + 60;
+      game.wallet += 140;
+      return 'Shift done — +$140';
+    }
+  });
 }
 
-export function buildCity(scene) {
+function buildHouse(scene, colliders, cx, cz, game, doors, interactables, windowMats, rand, name, price) {
+  const halfX = 5.5;
+  const halfZ = 4.5;
+  const wallH = 2.9;
+  const th = 0.3;
+  const doorW = 1.2;
+  const southZ = -halfZ;
+  const wallMat = buildingMaterial(rand, windowMats);
+  const owned = { value: false };
+
+  const floor = new THREE.Mesh(
+    new THREE.BoxGeometry(halfX * 2, SIDEWALK_H * 2, halfZ * 2),
+    new THREE.MeshStandardMaterial({ color: 0x8a7a62, roughness: 0.9 })
+  );
+  floor.position.set(cx, 0, cz);
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  function wall(x0, x1, z0, z1) {
+    const w = Math.abs(x1 - x0) || th;
+    const d = Math.abs(z1 - z0) || th;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), wallMat);
+    m.position.set((x0 + x1) / 2, wallH / 2, (z0 + z1) / 2);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    scene.add(m);
+    addCollider(colliders, Math.min(x0, x1) - 0.1, Math.min(z0, z1) - 0.1, Math.max(x0, x1) + 0.1, Math.max(z0, z1) + 0.1);
+  }
+
+  wall(cx - halfX, cx - doorW / 2, cz + southZ - th / 2, cz + southZ + th / 2);
+  wall(cx + doorW / 2, cx + halfX, cz + southZ - th / 2, cz + southZ + th / 2);
+  wall(cx + halfX - th / 2, cx + halfX + th / 2, cz + southZ, cz + halfZ);
+  wall(cx - halfX - th / 2, cx - halfX + th / 2, cz + southZ, cz + halfZ);
+  wall(cx - halfX, cx + halfX, cz + halfZ - th / 2, cz + halfZ + th / 2);
+
+  const roof = new THREE.Mesh(
+    new THREE.ConeGeometry(Math.max(halfX, halfZ) * 1.35, 1.8, 4),
+    new THREE.MeshStandardMaterial({ color: 0x5d3f2e, roughness: 0.9 })
+  );
+  roof.position.set(cx, wallH + 0.9, cz);
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  scene.add(roof);
+
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x5d3a24, roughness: 0.7 });
+  const pivot = new THREE.Group();
+  pivot.position.set(cx - doorW / 2, 0, cz + southZ);
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(doorW, 2.2, 0.08), doorMat);
+  panel.position.set(doorW / 2, 1.1, 0);
+  panel.castShadow = true;
+  pivot.add(panel);
+  scene.add(pivot);
+
+  const door = {
+    x: cx,
+    z: cz + southZ,
+    angle: 0,
+    targetAngle: 0,
+    locked: true,
+    update(dt) {
+      const diff = this.targetAngle - this.angle;
+      this.angle += Math.sign(diff) * Math.min(Math.abs(diff), dt * 2.4);
+      pivot.rotation.y = this.angle;
+    },
+    collider() {
+      return Math.abs(this.angle) < 0.35
+        ? { x0: cx - doorW / 2 - 0.1, z0: cz + southZ - 0.15, x1: cx + doorW / 2 + 0.1, z1: cz + southZ + 0.15 }
+        : null;
+    }
+  };
+  doors.push(door);
+
+  const bed = new THREE.Mesh(
+    new THREE.BoxGeometry(2, 0.5, 1.6),
+    new THREE.MeshStandardMaterial({ color: 0x7d6b56, roughness: 0.9 })
+  );
+  bed.position.set(cx - 3.2, 0.45, cz + 2.6);
+  bed.castShadow = true;
+  scene.add(bed);
+  const mattress = new THREE.Mesh(
+    new THREE.BoxGeometry(1.9, 0.18, 1.5),
+    new THREE.MeshStandardMaterial({ color: 0xd9d2c4, roughness: 1 })
+  );
+  mattress.position.set(cx - 3.2, 0.79, cz + 2.6);
+  scene.add(mattress);
+  const pillow = new THREE.Mesh(
+    new THREE.BoxGeometry(0.6, 0.12, 0.4),
+    new THREE.MeshStandardMaterial({ color: 0xf2ede2, roughness: 1 })
+  );
+  pillow.position.set(cx - 3.2, 0.92, cz + 3.05);
+  scene.add(pillow);
+  addCollider(colliders, cx - 4.3, cz + 1.7, cx - 2.1, cz + 3.5);
+
+  const table = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.6, 0.6, 0.05, 14),
+    new THREE.MeshStandardMaterial({ color: 0xa8886a, roughness: 0.6 })
+  );
+  table.position.set(cx + 2.8, 0.82, cz + 2.4);
+  scene.add(table);
+  const tLeg = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.06, 0.82, 8),
+    new THREE.MeshStandardMaterial({ color: 0x333333 })
+  );
+  tLeg.position.set(cx + 2.8, 0.41, cz + 2.4);
+  scene.add(tLeg);
+  addCollider(colliders, cx + 2, cz + 1.6, cx + 3.6, cz + 3.2);
+
+  const lamp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.12, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xfff6dd, emissive: 0xffe9b0, emissiveIntensity: 1.2 })
+  );
+  lamp.position.set(cx, wallH - 0.35, cz);
+  scene.add(lamp);
+  const light = new THREE.PointLight(0xffe8c0, 10, 12, 2);
+  light.position.set(cx, wallH - 0.5, cz);
+  scene.add(light);
+
+  const signPost = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.05, 1.2, 8),
+    new THREE.MeshStandardMaterial({ color: 0x5a4a38, roughness: 0.9 })
+  );
+  signPost.position.set(cx + 3.2, 0.6, cz + southZ - 1.4);
+  scene.add(signPost);
+  const signMat = new THREE.MeshStandardMaterial({
+    color: 0x2e6e46,
+    roughness: 0.6,
+    emissive: 0x12301f,
+    emissiveIntensity: 0.5
+  });
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.9, 0.08), signMat);
+  sign.position.set(cx + 3.2, 1.5, cz + southZ - 1.4);
+  sign.rotation.y = 0.35;
+  sign.castShadow = true;
+  scene.add(sign);
+
+  interactables.push({
+    x: cx + 3.2,
+    z: cz + southZ - 1.4,
+    radius: 2.4,
+    label: () => (owned.value ? null : `Buy ${name} — $${price.toLocaleString()}  [E]`),
+    action() {
+      if (owned.value) return null;
+      if (game.wallet < price) return 'Not enough money';
+      game.wallet -= price;
+      owned.value = true;
+      door.locked = false;
+      signMat.color.set(0xb8912f);
+      signMat.emissive.set(0x6e5210);
+      return `You bought ${name} — it is yours now`;
+    }
+  });
+  interactables.push({
+    x: cx,
+    z: cz + southZ - 0.4,
+    radius: 1.8,
+    label: () =>
+      !owned.value
+        ? 'Locked'
+        : Math.abs(door.angle) < 0.35
+          ? 'Open the door  [E]'
+          : 'Close the door  [E]',
+    action() {
+      if (!owned.value) return 'Locked — buy the house first';
+      door.targetAngle = Math.abs(door.targetAngle) < 0.1 ? -1.6 : 0;
+      return null;
+    }
+  });
+}
+
+export function buildCity(scene, game) {
   const rand = mulberry32(1337);
   const colliders = [];
   const waypoints = [];
   const windowMats = [];
   const streetPointLights = [];
+  const doors = [];
+  const interactables = [];
   const half = BLOCK / 2;
 
   const bulbMat = new THREE.MeshStandardMaterial({
@@ -389,6 +631,8 @@ export function buildCity(scene) {
     }
   };
 
+  const houseBlocks = { '0,-1': ['12 Alder Street', 2400], '1,0': ['8 Birch Lane', 3200], '-1,0': ['21 Cedar Court', 4100], '0,1': ['3 Dogwood Row', 5600] };
+
   for (let i = GRID_MIN; i <= GRID_MAX; i++) {
     for (let j = GRID_MIN; j <= GRID_MAX; j++) {
       const c = blockCenter(i, j);
@@ -398,7 +642,10 @@ export function buildCity(scene) {
       scene.add(pad);
 
       if (i === 0 && j === 0) {
-        buildCafe(scene, colliders, c.x, c.z);
+        buildCafe(scene, colliders, c.x, c.z, game, doors, interactables);
+      } else if (houseBlocks[`${i},${j}`]) {
+        const [name, price] = houseBlocks[`${i},${j}`];
+        buildHouse(scene, colliders, c.x, c.z, game, doors, interactables, windowMats, rand, name, price);
       } else {
         const usable = half - 4.2;
         const nBuild = 1 + Math.floor(rand() * 3);
@@ -460,6 +707,13 @@ export function buildCity(scene) {
           addCollider(colliders, tree.position.x - 0.3, tree.position.z - 0.3, tree.position.x + 0.3, tree.position.z + 0.3);
         }
       }
+      if ((i + j) % 2 === 0 && !(i === 0 && j === 0)) {
+        const bench = makeBench();
+        bench.position.set(c.x + half - 1.6, SIDEWALK_H, c.z + 2);
+        bench.rotation.y = -Math.PI / 2;
+        scene.add(bench);
+        addCollider(colliders, c.x + half - 2.2, c.z + 1, c.x + half - 1, c.z + 3);
+      }
       if ((i + j) % 2 === 0) {
         const sl = makeStreetlight(bulbMat);
         sl.position.set(c.x - half + 1.2, SIDEWALK_H, c.z - half + 1.2);
@@ -518,8 +772,7 @@ export function buildCity(scene) {
   link(doorInside, inner);
   link(inner, back);
 
-  const carSpots = 10;
-  for (let k = 0; k < carSpots; k++) {
+  for (let k = 0; k < 10; k++) {
     const ri = Math.floor(rand() * 5) - 2;
     const rj = Math.floor(rand() * 5) - 2;
     const c = blockCenter(ri, rj);
@@ -539,5 +792,16 @@ export function buildCity(scene) {
     scene.add(car);
   }
 
-  return { colliders, waypoints, cafeDoor: doorOutside, cafeInside: back, windowMats, bulbMat, streetPointLights };
+  return {
+    colliders,
+    waypoints,
+    cafeDoor: doorOutside,
+    cafeInside: back,
+    cafeDoorPoint: { x: c0.x, z: c0.z - 6 },
+    windowMats,
+    bulbMat,
+    streetPointLights,
+    doors,
+    interactables
+  };
 }

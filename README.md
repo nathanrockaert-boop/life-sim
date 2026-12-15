@@ -4,7 +4,11 @@ A small 3D city prototype: walk a city as a human among humans. No HUD, no menus
 
 ## What's in this PoC
 
-- A 5x5-block city with textured asphalt and sidewalks, lane markings, crosswalks, parked cars, trees, streetlights, and varied buildings with rooftop clutter
+- **Life systems**: earn money working café shifts, buy coffee for an energy boost, and **buy one of 4 houses** — each with a furnished interior you own (bed, table, lights), a hinged door you open/close, and a for-sale sign that turns gold when sold
+- **Interactions**: approach signs, counters and doors and press **E**; the café's sliding glass door opens automatically for anyone nearby
+- **Moving traffic**: cars loop the ring roads and shove you if you step in front of them
+- **NPC animations**: walk cycles plus idle breathing, looking around, and body sway
+- A 5x5-block city with textured asphalt and sidewalks, lane markings, crosswalks, parked cars, trees, benches, streetlights, and varied buildings with rooftop clutter
 - **Full day/night cycle** (8-minute days): moving sun, physical sky, stars, moonlight — windows light up and streetlamps glow after dark
 - Filmic tone mapping (ACES) and physically-based lighting
 - **One enterable building** (the café at the center block, marked by a green sign) with a full interior — counter, table, lights, and NPCs that go inside, linger, and leave
@@ -31,8 +35,9 @@ Then open `http://localhost:8000` (or `:3000` for `serve`) in a desktop browser.
 | Input | Action |
 | --- | --- |
 | `W A S D` | Move |
-| `Shift` | Run |
+| `Shift` | Run (faster for 90s after a coffee) |
 | Mouse | Look (click the page once to capture the mouse) |
+| `E` | Interact: buy houses/coffee, work shifts, open doors |
 | `V` | Toggle first-person / third-person |
 | `Esc` | Release the mouse |
 

@@ -54,7 +54,8 @@ function makePlayerBody() {
 }
 
 export class Player {
-  constructor(scene, camera, colliders, domElement) {
+  constructor(scene, camera, colliders, domElement, game) {
+    this.game = game || null;
     this.camera = camera;
     this.colliders = colliders;
     this.pos = new THREE.Vector3(0, 0, -30);
@@ -119,7 +120,9 @@ export class Player {
   }
 
   update(dt) {
-    const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? RUN_SPEED : WALK_SPEED;
+    const caffeinated = this.game && this.game.time < this.game.coffeeUntil;
+    const runSpeed = caffeinated ? RUN_SPEED * 1.25 : RUN_SPEED;
+    const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? runSpeed : WALK_SPEED;
     let mx = 0;
     let mz = 0;
     if (this.keys.has('KeyW')) mz -= 1;
