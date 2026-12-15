@@ -388,7 +388,7 @@ function buildCafe(scene, colliders, cx, cz, game, doors, interactables) {
   });
 }
 
-function buildHouse(scene, colliders, cx, cz, game, doors, interactables, windowMats, rand, name, price) {
+function buildHouse(scene, colliders, cx, cz, game, doors, interactables, windowMats, rand, name, price, ownedHouses) {
   const halfX = 5.5;
   const halfZ = 4.5;
   const wallH = 2.9;
@@ -533,6 +533,7 @@ function buildHouse(scene, colliders, cx, cz, game, doors, interactables, window
       if (game.wallet < price) return 'Not enough money';
       game.wallet -= price;
       owned.value = true;
+      ownedHouses.push(name);
       door.locked = false;
       signMat.color.set(0xb8912f);
       signMat.emissive.set(0x6e5210);
@@ -555,6 +556,87 @@ function buildHouse(scene, colliders, cx, cz, game, doors, interactables, window
       return null;
     }
   });
+}
+
+function buildClinic(scene, colliders, cx, cz) {
+  const halfX = 7;
+  const halfZ = 5;
+  const wallH = 3;
+  const th = 0.3;
+  const doorW = 1.6;
+  const southZ = -halfZ;
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xdfe3e6, roughness: 0.85 });
+  const redMat = new THREE.MeshStandardMaterial({
+    color: 0xb03030,
+    roughness: 0.5,
+    emissive: 0x5a1212,
+    emissiveIntensity: 0.6
+  });
+
+  const floor = new THREE.Mesh(
+    new THREE.BoxGeometry(halfX * 2, SIDEWALK_H * 2, halfZ * 2),
+    new THREE.MeshStandardMaterial({ color: 0xb9bdc2, roughness: 0.9 })
+  );
+  floor.position.set(cx, 0, cz);
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  function wall(x0, x1, z0, z1) {
+    const w = Math.abs(x1 - x0) || th;
+    const d = Math.abs(z1 - z0) || th;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), wallMat);
+    m.position.set((x0 + x1) / 2, wallH / 2, (z0 + z1) / 2);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    scene.add(m);
+    addCollider(colliders, Math.min(x0, x1) - 0.1, Math.min(z0, z1) - 0.1, Math.max(x0, x1) + 0.1, Math.max(z0, z1) + 0.1);
+  }
+
+  wall(cx - halfX, cx - doorW / 2, cz + southZ - th / 2, cz + southZ + th / 2);
+  wall(cx + doorW / 2, cx + halfX, cz + southZ - th / 2, cz + southZ + th / 2);
+  wall(cx + halfX - th / 2, cx + halfX + th / 2, cz + southZ, cz + halfZ);
+  wall(cx - halfX - th / 2, cx - halfX + th / 2, cz + southZ, cz + halfZ);
+  wall(cx - halfX, cx + halfX, cz + halfZ - th / 2, cz + halfZ + th / 2);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(halfX * 2 + 0.5, 0.3, halfZ * 2 + 0.5), wallMat);
+  roof.position.set(cx, wallH + 0.15, cz);
+  roof.castShadow = true;
+  scene.add(roof);
+
+  const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.3, 0.12), redMat);
+  crossV.position.set(cx, 2.2, cz + southZ - 0.2);
+  scene.add(crossV);
+  const crossH = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.45, 0.12), redMat);
+  crossH.position.set(cx, 2.2, cz + southZ - 0.2);
+  scene.add(crossH);
+
+  const bedMat = new THREE.MeshStandardMaterial({ color: 0xe8e6e0, roughness: 0.9 });
+  for (const bx of [3.5, 5]) {
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 2.2), bedMat);
+    bed.position.set(cx + bx, 0.45, cz + 2);
+    bed.castShadow = true;
+    scene.add(bed);
+    addCollider(colliders, cx + bx - 0.7, cz + 0.8, cx + bx + 0.7, cz + 3.2);
+  }
+  const desk = new THREE.Mesh(
+    new THREE.BoxGeometry(2.4, 0.9, 0.7),
+    new THREE.MeshStandardMaterial({ color: 0x9aa2a8, roughness: 0.6 })
+  );
+  desk.position.set(cx - 4, 0.65, cz + 2.6);
+  scene.add(desk);
+  addCollider(colliders, cx - 5.2, cz + 2.2, cx - 2.8, cz + 3);
+
+  const lamp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xf4f9ff, emissive: 0xdceaff, emissiveIntensity: 1.1 })
+  );
+  lamp.position.set(cx, wallH - 0.3, cz);
+  scene.add(lamp);
+  const light = new THREE.PointLight(0xeaf2ff, 11, 14, 2);
+  light.position.set(cx, wallH - 0.5, cz);
+  scene.add(light);
+
+  return { x: cx, z: cz + 0.5 };
 }
 
 export function buildCity(scene, game) {
@@ -632,6 +714,8 @@ export function buildCity(scene, game) {
   };
 
   const houseBlocks = { '0,-1': ['12 Alder Street', 2400], '1,0': ['8 Birch Lane', 3200], '-1,0': ['21 Cedar Court', 4100], '0,1': ['3 Dogwood Row', 5600] };
+  let clinicSpawn = null;
+  const ownedHouses = [];
 
   for (let i = GRID_MIN; i <= GRID_MAX; i++) {
     for (let j = GRID_MIN; j <= GRID_MAX; j++) {
@@ -643,9 +727,11 @@ export function buildCity(scene, game) {
 
       if (i === 0 && j === 0) {
         buildCafe(scene, colliders, c.x, c.z, game, doors, interactables);
+      } else if (i === 1 && j === 1) {
+        clinicSpawn = buildClinic(scene, colliders, c.x, c.z);
       } else if (houseBlocks[`${i},${j}`]) {
         const [name, price] = houseBlocks[`${i},${j}`];
-        buildHouse(scene, colliders, c.x, c.z, game, doors, interactables, windowMats, rand, name, price);
+        buildHouse(scene, colliders, c.x, c.z, game, doors, interactables, windowMats, rand, name, price, ownedHouses);
       } else {
         const usable = half - 4.2;
         const nBuild = 1 + Math.floor(rand() * 3);
@@ -802,6 +888,8 @@ export function buildCity(scene, game) {
     bulbMat,
     streetPointLights,
     doors,
-    interactables
+    interactables,
+    ownedHouses,
+    clinicSpawn
   };
 }

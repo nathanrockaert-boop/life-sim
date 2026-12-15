@@ -5,6 +5,8 @@ A small 3D city prototype: walk a city as a human among humans. No HUD, no menus
 ## What's in this PoC
 
 - **Life systems**: earn money working café shifts, buy coffee for an energy boost, and **buy one of 4 houses** — each with a furnished interior you own (bed, table, lights), a hinged door you open/close, and a for-sale sign that turns gold when sold
+- **Phone system (diegetic UI)**: press **Tab** — your character pulls out a phone (visible in-hand in third person too); Bank, Maps (live minimap), Health and Real Estate live on the phone, not on your screen
+- **Traffic with real braking**: cars brake for pedestrians; too fast and they cannot stop — accidents break bones, send you to the clinic with a bill, and cause a limp; honks included
 - **Interactions**: approach signs, counters and doors and press **E**; the café's sliding glass door opens automatically for anyone nearby
 - **Moving traffic**: cars loop the ring roads and shove you if you step in front of them
 - **NPC animations**: walk cycles plus idle breathing, looking around, and body sway
@@ -38,7 +40,13 @@ Then open `http://localhost:8000` (or `:3000` for `serve`) in a desktop browser.
 | `Shift` | Run (faster for 90s after a coffee) |
 | Mouse | Look (click the page once to capture the mouse) |
 | `E` | Interact: buy houses/coffee, work shifts, open doors |
+| `Tab` | Pull out / pocket your phone |
+| `1 2 3 4` (phone out) | Bank / Maps / Health / Homes, `0` back |
 | `V` | Toggle first-person / third-person |
+
+## Dangers
+
+Cars brake for you if they can — but stand in front of one going too fast and it cannot stop: you get run over, break bones, wake up at the City Clinic with a hospital bill, and limp for a while. If you're lucky, it's just a scratch. Your phone tracks injuries and recovery.
 | `Esc` | Release the mouse |
 
 ## Notes

@@ -119,10 +119,17 @@ export class Player {
     return { x, z };
   }
 
+  setPhone(up) {
+    this.phoneUp = up;
+  }
+
   update(dt) {
     const caffeinated = this.game && this.game.time < this.game.coffeeUntil;
-    const runSpeed = caffeinated ? RUN_SPEED * 1.25 : RUN_SPEED;
-    const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? runSpeed : WALK_SPEED;
+    const injured = this.game && this.game.time < (this.game.limpUntil || 0);
+    let speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')
+      ? caffeinated ? RUN_SPEED * 1.25 : RUN_SPEED
+      : WALK_SPEED;
+    if (injured) speed *= 0.55;
     let mx = 0;
     let mz = 0;
     if (this.keys.has('KeyW')) mz -= 1;
@@ -158,7 +165,7 @@ export class Player {
     legL.rotation.x = swing;
     legR.rotation.x = -swing;
     armL.rotation.x = -swing * 0.7;
-    armR.rotation.x = swing * 0.7;
+    armR.rotation.x = this.phoneUp ? -2.3 : swing * 0.7;
     const bob = moving ? Math.abs(Math.sin(this.walkPhase)) * 0.04 : 0;
 
     this.body.group.position.set(this.pos.x, this.pos.y + bob, this.pos.z);
