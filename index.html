@@ -70,6 +70,91 @@ let Sky;
   }
 }
 
+const NPC_NAMES = [
+  'Emma', 'Liam', 'Sofia', 'Noah', 'Mia', 'Lucas', 'Ava', 'Ethan', 'Zoe', 'Mason',
+  'Chloe', 'Jack', 'Luna', 'Henry', 'Nora', 'Owen', 'Ruby', 'Leo', 'Ivy', 'Cole',
+  'Wren', 'Felix', 'Nina', 'Omar', 'Tessa', 'Kai', 'June', 'Axel', 'Lena', 'Milo'
+];
+
+function pickName(rng) {
+  return NPC_NAMES[Math.floor(rng() * NPC_NAMES.length)];
+}
+
+const GREET_DAY = [
+  'Hey. Nice day for a walk, right?',
+  'Oh, hi! Out enjoying the sun?',
+  'Morning! Well — daytime, anyway.',
+  'Hey you. New around here? Haven\'t seen you before.',
+  'What\'s up? Just heading somewhere.'
+];
+
+const GREET_NIGHT = [
+  'Out late? Careful — some cars around here don\'t brake.',
+  'Evening. City gets quiet after dark. Kind of nice.',
+  'Hey. The streetlights make everything look better at night, don\'t they?',
+  'Late one, huh? Me too. Can\'t sleep.'
+];
+
+const HURT_LINES = [
+  'Whoa — are you okay? I saw a car earlier, people walk into the road like it\'s nothing.',
+  'You\'re limping! The clinic is on the corner block. They\'ll patch you up, but it costs.',
+  'Rough day? I stick to the sidewalks, personally.'
+];
+
+const MOOD_LINES = [
+  'Can\'t complain. Work, walk, coffee, repeat.',
+  'Honestly? Pretty good. The café pays decent if you don\'t mind the smell of coffee.',
+  'Same as everyone — busy. But I like this neighborhood.',
+  'Living the dream. Well. A dream, anyway.',
+  'Good days and bad days. Today\'s a good one.'
+];
+
+const GOSSIP_LINES = [
+  'The Grand Mall just opened up north of the café. Big glass place — food court, clothes, the lot.',
+  'Word is the houses on the side streets are selling fast. Green sign means for sale, gold means sold.',
+  'They put a clinic on the far corner. Hopefully you never need it.',
+  'People say if you work a shift at the café, the boss slips you $140 under the table.',
+  'A guy got run over on the ring road last week. He\'s fine — well, most of him.'
+];
+
+const TIP_LINES = [
+  'Work at the café counter. Easy money, and you can buy coffee right after.',
+  'Coffee before a long walk. Trust me. You\'ll be flying.',
+  'Buy one of the cheap houses first, save up for the rest. Alder Street is the bargain.',
+  'Look both ways. Seriously. The cars here have feelings, and none of them are for you.',
+  'The mall\'s sandwich is $6 and honestly worth every cent.'
+];
+
+const BYE_LINES = [
+  'See you around!',
+  'Later!',
+  'Take care out there.',
+  'Yeah, I gotta run too. Bye!'
+];
+
+function greetingFor(game) {
+  if (game.time < (game.limpUntil || 0)) {
+    return HURT_LINES[Math.floor(Math.random() * HURT_LINES.length)];
+  }
+  if (game.isNight) {
+    return GREET_NIGHT[Math.floor(Math.random() * GREET_NIGHT.length)];
+  }
+  return GREET_DAY[Math.floor(Math.random() * GREET_DAY.length)];
+}
+
+function topicsFor() {
+  return [
+    { label: 'How\'s it going?', pool: MOOD_LINES },
+    { label: 'Heard anything interesting?', pool: GOSSIP_LINES },
+    { label: 'Any advice for me?', pool: TIP_LINES },
+    { label: 'See you around.', pool: BYE_LINES, end: true }
+  ];
+}
+
+function lineFrom(pool) {
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
 
 const BLOCK = 36;
 const ROAD = 12;
@@ -680,6 +765,186 @@ function buildHouse(scene, colliders, cx, cz, game, doors, interactables, window
   });
 }
 
+function buildMall(scene, colliders, cx, cz, game, doors, interactables, waypoints, findNear, link) {
+  const halfX = 14;
+  const halfZ = 11;
+  const wallH = 6;
+  const th = 0.4;
+  const doorW = 4.2;
+  const southZ = -halfZ;
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xc9c3b4, roughness: 0.85 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x9fc2d8,
+    roughness: 0.08,
+    metalness: 0.6,
+    transparent: true,
+    opacity: 0.3
+  });
+
+  const floor = new THREE.Mesh(
+    new THREE.BoxGeometry(halfX * 2, SIDEWALK_H * 2, halfZ * 2),
+    new THREE.MeshStandardMaterial({ color: 0xa89b86, roughness: 0.85 })
+  );
+  floor.position.set(cx, 0, cz);
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  function wall(x0, x1, z0, z1, mat) {
+    const w = Math.abs(x1 - x0) || th;
+    const d = Math.abs(z1 - z0) || th;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), mat || wallMat);
+    m.position.set((x0 + x1) / 2, wallH / 2, (z0 + z1) / 2);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    scene.add(m);
+    addCollider(colliders, Math.min(x0, x1) - 0.1, Math.min(z0, z1) - 0.1, Math.max(x0, x1) + 0.1, Math.max(z0, z1) + 0.1);
+  }
+
+  const glassW = halfX - doorW / 2 - 0.3;
+  wall(cx - halfX, cx - doorW / 2 - 0.1, cz + southZ - th / 2, cz + southZ + th / 2, glassMat);
+  const glassL = new THREE.Mesh(new THREE.BoxGeometry(glassW, wallH - 0.5, 0.1), glassMat);
+  glassL.position.set(cx - doorW / 2 - glassW / 2 - 0.1, (wallH - 0.5) / 2, cz + southZ);
+  scene.add(glassL);
+  wall(cx + doorW / 2 + 0.1, cx + halfX, cz + southZ - th / 2, cz + southZ + th / 2, glassMat);
+  const glassR = new THREE.Mesh(new THREE.BoxGeometry(glassW, wallH - 0.5, 0.1), glassMat);
+  glassR.position.set(cx + doorW / 2 + glassW / 2 + 0.1, (wallH - 0.5) / 2, cz + southZ);
+  scene.add(glassR);
+
+  wall(cx + halfX - th / 2, cx + halfX + th / 2, cz + southZ, cz + halfZ);
+  wall(cx - halfX - th / 2, cx - halfX + th / 2, cz + southZ, cz + halfZ);
+  wall(cx - halfX, cx + halfX, cz + halfZ - th / 2, cz + halfZ + th / 2);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(halfX * 2 + 0.6, 0.35, halfZ * 2 + 0.6), wallMat);
+  roof.position.set(cx, wallH + 0.17, cz);
+  roof.castShadow = true;
+  scene.add(roof);
+  const skylight = new THREE.Mesh(
+    new THREE.BoxGeometry(halfX * 2 - 6, 0.12, halfZ * 2 - 8),
+    new THREE.MeshStandardMaterial({ color: 0xf4f7ff, emissive: 0xdfe9ff, emissiveIntensity: 0.9 })
+  );
+  skylight.position.set(cx, wallH - 0.05, cz);
+  scene.add(skylight);
+
+  const sign = new THREE.Mesh(
+    new THREE.BoxGeometry(9, 1.2, 0.25),
+    new THREE.MeshStandardMaterial({ color: 0x35424e, roughness: 0.5, emissive: 0x1c2c3a, emissiveIntensity: 0.5 })
+  );
+  sign.position.set(cx, wallH - 0.9, cz + southZ - 0.3);
+  scene.add(sign);
+
+  const stalls = [
+    { x: -8, label: 'Buy a sandwich — $6  [E]', price: 6, boost: 150, msg: 'Sandwich bought — that will keep you going' },
+    { x: 0, label: 'Buy a soda — $2  [E]', price: 2, boost: 70, msg: 'Soda bought — refreshing' },
+    { x: 8, label: 'Buy a jacket — $60  [E]', price: 60, msg: null }
+  ];
+  const stallMat = new THREE.MeshStandardMaterial({ color: 0x5c4a38, roughness: 0.75 });
+  for (const st of stalls) {
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.1, 1.2), stallMat);
+    counter.position.set(cx + st.x, 0.55, cz + halfZ - 1.9);
+    counter.castShadow = true;
+    scene.add(counter);
+    addCollider(colliders, cx + st.x - 2.2, cz + halfZ - 2.6, cx + st.x + 2.2, cz + halfZ - 1.2);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 1.7), new THREE.MeshStandardMaterial({ color: 0x8a3a3a, roughness: 0.8 }));
+    awning.position.set(cx + st.x, 2.5, cz + halfZ - 2.1);
+    scene.add(awning);
+    interactables.push({
+      x: cx + st.x,
+      z: cz + halfZ - 3.6,
+      radius: 2.4,
+      label: () => st.label,
+      action() {
+        if (st.msg === null) {
+          if (game.wallet < 60) return 'Not enough money';
+          game.wallet -= 60;
+          playerJacket(game);
+          return 'New jacket — you look sharp';
+        }
+        if (game.wallet < st.price) return 'Not enough money';
+        game.wallet -= st.price;
+        game.coffeeUntil = Math.max(game.coffeeUntil, game.time + st.boost);
+        return st.msg;
+      }
+    });
+  }
+
+  for (const [px, pz] of [[-10, -4], [10, -4], [0, -7]]) {
+    const planter = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.5, 1.4),
+      new THREE.MeshStandardMaterial({ color: 0x6e5a44, roughness: 0.9 })
+    );
+    planter.position.set(cx + px, 0.25, cz + pz);
+    scene.add(planter);
+    const tree = makeTree(mulberry32(Math.floor(Math.abs(px * 31 + pz * 17) + 5)));
+    tree.position.set(cx + px, 0.45, cz + pz);
+    tree.scale.setScalar(0.8);
+    scene.add(tree);
+    addCollider(colliders, cx + px - 0.8, cz + pz - 0.8, cx + px + 0.8, cz + pz + 0.8);
+  }
+
+  for (const [bx, bz, rot] of [[-5, -6, 0], [5, -6, 0]]) {
+    const bench = makeBench();
+    bench.position.set(cx + bx, 0.24, cz + bz);
+    bench.rotation.y = rot;
+    scene.add(bench);
+  }
+
+  for (const lx of [-7, 0, 7]) {
+    const light = new THREE.PointLight(0xfff4e0, 14, 22, 2);
+    light.position.set(cx + lx, 5.2, cz);
+    scene.add(light);
+  }
+
+  const panelGeo = new THREE.BoxGeometry(2.1, 3.6, 0.08);
+  const panelL = new THREE.Mesh(panelGeo, glassMat);
+  panelL.position.set(cx - 1.05, 1.8, cz + southZ);
+  const panelR = new THREE.Mesh(panelGeo, glassMat);
+  panelR.position.set(cx + 1.05, 1.8, cz + southZ);
+  scene.add(panelL, panelR);
+
+  const door = {
+    x: cx,
+    z: cz + southZ,
+    auto: true,
+    openOffset: 2.2,
+    offset: 0,
+    target: 0,
+    update(dt) {
+      const diff = this.target - this.offset;
+      this.offset += Math.sign(diff) * Math.min(Math.abs(diff), dt * 2.6);
+      panelL.position.x = cx - 1.05 - this.offset;
+      panelR.position.x = cx + 1.05 + this.offset;
+    },
+    collider() {
+      return this.offset < 0.4
+        ? { x0: cx - 2.2, z0: cz + southZ - 0.15, x1: cx + 2.2, z1: cz + southZ + 0.15 }
+        : null;
+    }
+  };
+  doors.push(door);
+
+  const doorFront = { x: cx, z: cz + southZ - 2.5, indoor: false, links: [] };
+  const doorIn = { x: cx, z: cz + southZ + 1.5, indoor: true, links: [] };
+  const center = { x: cx, z: cz, indoor: true, links: [] };
+  const north = { x: cx, z: cz + 4, indoor: true, links: [] };
+  const west = { x: cx - 9, z: cz, indoor: true, links: [] };
+  const east = { x: cx + 9, z: cz, indoor: true, links: [] };
+  for (const p of [doorFront, doorIn, center, north, west, east]) {
+    p.id = waypoints.length;
+    waypoints.push(p);
+  }
+  const mallSidewalk = findNear(cx, cz + southZ - 7.5);
+  link(mallSidewalk, doorFront);
+  link(doorFront, doorIn);
+  link(doorIn, center);
+  link(center, north);
+  link(center, west);
+  link(center, east);
+}
+
+function playerJacket(game) {
+  game.jacketCount = (game.jacketCount || 0) + 1;
+}
+
 function buildClinic(scene, colliders, cx, cz) {
   const halfX = 7;
   const halfZ = 5;
@@ -835,7 +1100,7 @@ function buildCity(scene, game) {
     }
   };
 
-  const houseBlocks = { '0,-1': ['12 Alder Street', 2400], '1,0': ['8 Birch Lane', 3200], '-1,0': ['21 Cedar Court', 4100], '0,1': ['3 Dogwood Row', 5600] };
+  const houseBlocks = { '0,-1': ['12 Alder Street', 2400], '1,0': ['8 Birch Lane', 3200], '-1,0': ['21 Cedar Court', 4100] };
   let clinicSpawn = null;
   const ownedHouses = [];
 
@@ -851,6 +1116,8 @@ function buildCity(scene, game) {
         buildCafe(scene, colliders, c.x, c.z, game, doors, interactables);
       } else if (i === 1 && j === 1) {
         clinicSpawn = buildClinic(scene, colliders, c.x, c.z);
+      } else if (i === 0 && j === 1) {
+        buildMall(scene, colliders, c.x, c.z, game, doors, interactables, waypoints, findNear, link);
       } else if (houseBlocks[`${i},${j}`]) {
         const [name, price] = houseBlocks[`${i},${j}`];
         buildHouse(scene, colliders, c.x, c.z, game, doors, interactables, windowMats, rand, name, price, ownedHouses);
@@ -1155,6 +1422,9 @@ class Npc {
     this.group.position.set(startNode.x, groundY(startNode.x, startNode.z), startNode.z);
     this.group.rotation.y = this.yaw;
     this.group.scale.setScalar(0.92 + rng() * 0.14);
+    this.name = pickName(rng);
+    this.chatPause = false;
+    this.chatFace = null;
     scene.add(this.group);
   }
 
@@ -1178,6 +1448,15 @@ class Npc {
   }
 
   update(dt, time) {
+    if (this.chatPause) {
+      this.state = 'idle';
+      this.timer = Math.max(this.timer, 1);
+      if (this.chatFace) {
+        const dx = this.chatFace.x - this.pos.x;
+        const dz = this.chatFace.z - this.pos.y;
+        this.yaw = Math.atan2(dx, dz);
+      }
+    }
     if (this.state === 'idle') {
       this.timer -= dt;
       this.phase *= 0.9;
@@ -1682,6 +1961,23 @@ style.textContent = `
     font-size: 11px; color: #6c7682;
   }
   #phone-map { width: 100%; height: 300px; border-radius: 12px; background: #10141b; }
+  #chat {
+    position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%);
+    width: 540px; max-width: 92vw; background: rgba(9, 12, 17, 0.94);
+    border: 1px solid #2b3340; border-radius: 14px; z-index: 14;
+    font-family: system-ui, sans-serif; color: #e8eaee; overflow: hidden;
+    box-shadow: 0 14px 40px rgba(0,0,0,0.55);
+  }
+  #chat-head { padding: 9px 14px; font-size: 13px; color: #9aa3ad; border-bottom: 1px solid #232a34; display: flex; justify-content: space-between; }
+  #chat-log { padding: 10px 14px; max-height: 150px; overflow-y: auto; font-size: 14px; line-height: 1.45; }
+  #chat-log .who { color: #7fb2ff; font-weight: 600; }
+  #chat-log .you .who { color: #9be29b; }
+  #chat-log .msg { margin-bottom: 6px; }
+  #chat-replies { border-top: 1px solid #232a34; padding: 8px 10px; }
+  #chat-replies .rep { display: block; width: 100%; text-align: left; background: none; border: none; color: #bfd4ec;
+    font-family: inherit; font-size: 13px; padding: 5px 6px; border-radius: 8px; cursor: pointer; }
+  #chat-replies .rep:hover { background: #1a212b; }
+  #chat-replies .rep b { color: #6f7c8c; margin-right: 8px; }
 `;
 document.head.appendChild(style);
 
@@ -1703,6 +1999,19 @@ document.body.appendChild(noteEl);
 const fadeEl = document.createElement('div');
 fadeEl.id = 'hud-fade';
 document.body.appendChild(fadeEl);
+
+const chatEl = document.createElement('div');
+chatEl.id = 'chat';
+chatEl.style.display = 'none';
+chatEl.innerHTML = `
+  <div id="chat-head"><span id="chat-name"></span><span>[E] stop talking</span></div>
+  <div id="chat-log"></div>
+  <div id="chat-replies"></div>
+`;
+document.body.appendChild(chatEl);
+const chatLog = chatEl.querySelector('#chat-log');
+const chatName = chatEl.querySelector('#chat-name');
+const chatReplies = chatEl.querySelector('#chat-replies');
 
 const phoneEl = document.createElement('div');
 phoneEl.id = 'phone';
@@ -1864,6 +2173,53 @@ let timeOfDay = 0.32;
 const sunDir = new THREE.Vector3();
 const DEG = Math.PI / 180;
 
+let chat = null;
+
+function renderChat() {
+  if (!chat) return;
+  chatLog.innerHTML = chat.log
+    .map(m => `<div class="msg ${m.who === 'you' ? 'you' : ''}"><span class="who">${m.who === 'you' ? 'You' : m.who}:</span> ${m.text}</div>`)
+    .join('');
+  chatLog.scrollTop = chatLog.scrollHeight;
+  chatReplies.innerHTML = chat.replies
+    .map((r, i) => `<button class="rep" data-i="${i}"><b>[${i + 1}]</b>${r.label}</button>`)
+    .join('');
+}
+
+function openChat(npc) {
+  npc.chatPause = true;
+  npc.chatFace = { x: player.pos.x, z: player.pos.z };
+  chat = {
+    npc,
+    log: [{ who: npc.name, text: greetingFor(game) }],
+    replies: topicsFor()
+  };
+  chatName.textContent = npc.name;
+  chatEl.style.display = 'block';
+  renderChat();
+}
+
+function closeChat() {
+  if (chat) chat.npc.chatPause = false;
+  chat = null;
+  chatEl.style.display = 'none';
+}
+
+function chatReply(i) {
+  if (!chat) return;
+  const r = chat.replies[i];
+  if (!r) return;
+  chat.log.push({ who: 'you', text: r.label });
+  chat.log.push({ who: chat.npc.name, text: lineFrom(r.pool) });
+  chat.replies = r.end ? [] : topicsFor().slice(0, 3);
+  if (r.end) {
+    renderChat();
+    setTimeout(closeChat, 700);
+  } else {
+    renderChat();
+  }
+}
+
 let phoneUp = false;
 let phoneApp = null;
 
@@ -1877,8 +2233,7 @@ function clockString() {
 const HOUSES_META = [
   { name: '12 Alder Street', price: 2400 },
   { name: '8 Birch Lane', price: 3200 },
-  { name: '21 Cedar Court', price: 4100 },
-  { name: '3 Dogwood Row', price: 5600 }
+  { name: '21 Cedar Court', price: 4100 }
 ];
 
 function renderPhone() {
@@ -2011,7 +2366,28 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (chat) {
+    if (e.code === 'Digit1' || e.code === 'Numpad1') chatReply(0);
+    else if (e.code === 'Digit2' || e.code === 'Numpad2') chatReply(1);
+    else if (e.code === 'Digit3' || e.code === 'Numpad3') chatReply(2);
+    else if (e.code === 'Digit4' || e.code === 'Numpad4') chatReply(3);
+    else if (e.code === 'KeyE' || e.code === 'Escape') closeChat();
+    return;
+  }
   if (e.code !== 'KeyE' || phoneUp) return;
+  let bestNpc = null;
+  let bestNpcDist = Infinity;
+  for (const n of npcs) {
+    const d = Math.hypot(player.pos.x - n.pos.x, player.pos.z - n.pos.y);
+    if (d < 2.4 && d < bestNpcDist) {
+      bestNpc = n;
+      bestNpcDist = d;
+    }
+  }
+  if (bestNpc) {
+    openChat(bestNpc);
+    return;
+  }
   let best = null;
   let bestDist = Infinity;
   for (const it of city.interactables) {
@@ -2052,6 +2428,7 @@ function animate() {
 
   const dayFactor = Math.max(0, Math.min(1, elevDeg / 15));
   const nightFactor = 1 - dayFactor;
+  game.isNight = nightFactor > 0.5;
 
   sun.intensity = 0.18 + dayFactor * 2.1;
   sun.color.copy(SUN_NIGHT).lerp(SUN_DAY, dayFactor);
@@ -2077,6 +2454,27 @@ function animate() {
     }
   }
   city.doors[0].target = cafeOpen ? 1.25 : 0;
+
+  for (const door of city.doors) {
+    if (door.auto && door !== city.doors[0]) {
+      let open = Math.hypot(player.pos.x - door.x, player.pos.z - door.z) < 3.2;
+      if (!open) {
+        for (const n of npcs) {
+          if (Math.hypot(n.pos.x - door.x, n.pos.z - door.z) < 2.6) {
+            open = true;
+            break;
+          }
+        }
+      }
+      door.target = open ? door.openOffset : 0;
+    }
+  }
+
+  if (chat) {
+    const d = Math.hypot(player.pos.x - chat.npc.pos.x, player.pos.z - chat.npc.pos.y);
+    if (d > 4.5) closeChat();
+    else chat.npc.chatFace = { x: player.pos.x, z: player.pos.z };
+  }
 
   const dynamic = [];
   for (const door of city.doors) {

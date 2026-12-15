@@ -14,7 +14,7 @@ const skySrc = await fetchText(SKY_URL);
 const threeB64 = Buffer.from(threeSrc, 'utf8').toString('base64');
 const skyB64 = Buffer.from(skySrc, 'utf8').toString('base64');
 
-const files = ['src/city.js', 'src/npc.js', 'src/player.js', 'src/traffic.js', 'src/main.js'];
+const files = ['src/chat.js', 'src/city.js', 'src/npc.js', 'src/player.js', 'src/traffic.js', 'src/main.js'];
 let body = '';
 for (const f of files) {
   body +=

@@ -4,6 +4,7 @@ import { buildCity, carHeadlightMat } from './city.js';
 import { spawnNpcs } from './npc.js';
 import { Player } from './player.js';
 import { Traffic } from './traffic.js';
+import { greetingFor, topicsFor, lineFrom } from './chat.js';
 
 const game = {
   wallet: 3000,
@@ -87,6 +88,23 @@ style.textContent = `
     font-size: 11px; color: #6c7682;
   }
   #phone-map { width: 100%; height: 300px; border-radius: 12px; background: #10141b; }
+  #chat {
+    position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%);
+    width: 540px; max-width: 92vw; background: rgba(9, 12, 17, 0.94);
+    border: 1px solid #2b3340; border-radius: 14px; z-index: 14;
+    font-family: system-ui, sans-serif; color: #e8eaee; overflow: hidden;
+    box-shadow: 0 14px 40px rgba(0,0,0,0.55);
+  }
+  #chat-head { padding: 9px 14px; font-size: 13px; color: #9aa3ad; border-bottom: 1px solid #232a34; display: flex; justify-content: space-between; }
+  #chat-log { padding: 10px 14px; max-height: 150px; overflow-y: auto; font-size: 14px; line-height: 1.45; }
+  #chat-log .who { color: #7fb2ff; font-weight: 600; }
+  #chat-log .you .who { color: #9be29b; }
+  #chat-log .msg { margin-bottom: 6px; }
+  #chat-replies { border-top: 1px solid #232a34; padding: 8px 10px; }
+  #chat-replies .rep { display: block; width: 100%; text-align: left; background: none; border: none; color: #bfd4ec;
+    font-family: inherit; font-size: 13px; padding: 5px 6px; border-radius: 8px; cursor: pointer; }
+  #chat-replies .rep:hover { background: #1a212b; }
+  #chat-replies .rep b { color: #6f7c8c; margin-right: 8px; }
 `;
 document.head.appendChild(style);
 
@@ -108,6 +126,19 @@ document.body.appendChild(noteEl);
 const fadeEl = document.createElement('div');
 fadeEl.id = 'hud-fade';
 document.body.appendChild(fadeEl);
+
+const chatEl = document.createElement('div');
+chatEl.id = 'chat';
+chatEl.style.display = 'none';
+chatEl.innerHTML = `
+  <div id="chat-head"><span id="chat-name"></span><span>[E] stop talking</span></div>
+  <div id="chat-log"></div>
+  <div id="chat-replies"></div>
+`;
+document.body.appendChild(chatEl);
+const chatLog = chatEl.querySelector('#chat-log');
+const chatName = chatEl.querySelector('#chat-name');
+const chatReplies = chatEl.querySelector('#chat-replies');
 
 const phoneEl = document.createElement('div');
 phoneEl.id = 'phone';
@@ -269,6 +300,53 @@ let timeOfDay = 0.32;
 const sunDir = new THREE.Vector3();
 const DEG = Math.PI / 180;
 
+let chat = null;
+
+function renderChat() {
+  if (!chat) return;
+  chatLog.innerHTML = chat.log
+    .map(m => `<div class="msg ${m.who === 'you' ? 'you' : ''}"><span class="who">${m.who === 'you' ? 'You' : m.who}:</span> ${m.text}</div>`)
+    .join('');
+  chatLog.scrollTop = chatLog.scrollHeight;
+  chatReplies.innerHTML = chat.replies
+    .map((r, i) => `<button class="rep" data-i="${i}"><b>[${i + 1}]</b>${r.label}</button>`)
+    .join('');
+}
+
+function openChat(npc) {
+  npc.chatPause = true;
+  npc.chatFace = { x: player.pos.x, z: player.pos.z };
+  chat = {
+    npc,
+    log: [{ who: npc.name, text: greetingFor(game) }],
+    replies: topicsFor()
+  };
+  chatName.textContent = npc.name;
+  chatEl.style.display = 'block';
+  renderChat();
+}
+
+function closeChat() {
+  if (chat) chat.npc.chatPause = false;
+  chat = null;
+  chatEl.style.display = 'none';
+}
+
+function chatReply(i) {
+  if (!chat) return;
+  const r = chat.replies[i];
+  if (!r) return;
+  chat.log.push({ who: 'you', text: r.label });
+  chat.log.push({ who: chat.npc.name, text: lineFrom(r.pool) });
+  chat.replies = r.end ? [] : topicsFor().slice(0, 3);
+  if (r.end) {
+    renderChat();
+    setTimeout(closeChat, 700);
+  } else {
+    renderChat();
+  }
+}
+
 let phoneUp = false;
 let phoneApp = null;
 
@@ -282,8 +360,7 @@ function clockString() {
 const HOUSES_META = [
   { name: '12 Alder Street', price: 2400 },
   { name: '8 Birch Lane', price: 3200 },
-  { name: '21 Cedar Court', price: 4100 },
-  { name: '3 Dogwood Row', price: 5600 }
+  { name: '21 Cedar Court', price: 4100 }
 ];
 
 function renderPhone() {
@@ -416,7 +493,28 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (chat) {
+    if (e.code === 'Digit1' || e.code === 'Numpad1') chatReply(0);
+    else if (e.code === 'Digit2' || e.code === 'Numpad2') chatReply(1);
+    else if (e.code === 'Digit3' || e.code === 'Numpad3') chatReply(2);
+    else if (e.code === 'Digit4' || e.code === 'Numpad4') chatReply(3);
+    else if (e.code === 'KeyE' || e.code === 'Escape') closeChat();
+    return;
+  }
   if (e.code !== 'KeyE' || phoneUp) return;
+  let bestNpc = null;
+  let bestNpcDist = Infinity;
+  for (const n of npcs) {
+    const d = Math.hypot(player.pos.x - n.pos.x, player.pos.z - n.pos.y);
+    if (d < 2.4 && d < bestNpcDist) {
+      bestNpc = n;
+      bestNpcDist = d;
+    }
+  }
+  if (bestNpc) {
+    openChat(bestNpc);
+    return;
+  }
   let best = null;
   let bestDist = Infinity;
   for (const it of city.interactables) {
@@ -457,6 +555,7 @@ function animate() {
 
   const dayFactor = Math.max(0, Math.min(1, elevDeg / 15));
   const nightFactor = 1 - dayFactor;
+  game.isNight = nightFactor > 0.5;
 
   sun.intensity = 0.18 + dayFactor * 2.1;
   sun.color.copy(SUN_NIGHT).lerp(SUN_DAY, dayFactor);
@@ -482,6 +581,27 @@ function animate() {
     }
   }
   city.doors[0].target = cafeOpen ? 1.25 : 0;
+
+  for (const door of city.doors) {
+    if (door.auto && door !== city.doors[0]) {
+      let open = Math.hypot(player.pos.x - door.x, player.pos.z - door.z) < 3.2;
+      if (!open) {
+        for (const n of npcs) {
+          if (Math.hypot(n.pos.x - door.x, n.pos.z - door.z) < 2.6) {
+            open = true;
+            break;
+          }
+        }
+      }
+      door.target = open ? door.openOffset : 0;
+    }
+  }
+
+  if (chat) {
+    const d = Math.hypot(player.pos.x - chat.npc.pos.x, player.pos.z - chat.npc.pos.y);
+    if (d > 4.5) closeChat();
+    else chat.npc.chatFace = { x: player.pos.x, z: player.pos.z };
+  }
 
   const dynamic = [];
   for (const door of city.doors) {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { groundY } from './city.js';
+import { pickName } from './chat.js';
 
 const SKIN_TONES = [0xf1c7a3, 0xe0ac82, 0xc68b59, 0x8d5a3a, 0x5c3a24, 0xffdbb4];
 const SHIRT_COLORS = [0x35507a, 0x7a3535, 0x3f6b3f, 0x6b6b6b, 0xd9c9a3, 0x27282c, 0x8a5f9e, 0xc77f4a];
@@ -139,6 +140,9 @@ export class Npc {
     this.group.position.set(startNode.x, groundY(startNode.x, startNode.z), startNode.z);
     this.group.rotation.y = this.yaw;
     this.group.scale.setScalar(0.92 + rng() * 0.14);
+    this.name = pickName(rng);
+    this.chatPause = false;
+    this.chatFace = null;
     scene.add(this.group);
   }
 
@@ -162,6 +166,15 @@ export class Npc {
   }
 
   update(dt, time) {
+    if (this.chatPause) {
+      this.state = 'idle';
+      this.timer = Math.max(this.timer, 1);
+      if (this.chatFace) {
+        const dx = this.chatFace.x - this.pos.x;
+        const dz = this.chatFace.z - this.pos.y;
+        this.yaw = Math.atan2(dx, dz);
+      }
+    }
     if (this.state === 'idle') {
       this.timer -= dt;
       this.phase *= 0.9;

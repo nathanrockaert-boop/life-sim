@@ -609,6 +609,186 @@ function buildHouse(scene, colliders, cx, cz, game, doors, interactables, window
   });
 }
 
+function buildMall(scene, colliders, cx, cz, game, doors, interactables, waypoints, findNear, link) {
+  const halfX = 14;
+  const halfZ = 11;
+  const wallH = 6;
+  const th = 0.4;
+  const doorW = 4.2;
+  const southZ = -halfZ;
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xc9c3b4, roughness: 0.85 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x9fc2d8,
+    roughness: 0.08,
+    metalness: 0.6,
+    transparent: true,
+    opacity: 0.3
+  });
+
+  const floor = new THREE.Mesh(
+    new THREE.BoxGeometry(halfX * 2, SIDEWALK_H * 2, halfZ * 2),
+    new THREE.MeshStandardMaterial({ color: 0xa89b86, roughness: 0.85 })
+  );
+  floor.position.set(cx, 0, cz);
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  function wall(x0, x1, z0, z1, mat) {
+    const w = Math.abs(x1 - x0) || th;
+    const d = Math.abs(z1 - z0) || th;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), mat || wallMat);
+    m.position.set((x0 + x1) / 2, wallH / 2, (z0 + z1) / 2);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    scene.add(m);
+    addCollider(colliders, Math.min(x0, x1) - 0.1, Math.min(z0, z1) - 0.1, Math.max(x0, x1) + 0.1, Math.max(z0, z1) + 0.1);
+  }
+
+  const glassW = halfX - doorW / 2 - 0.3;
+  wall(cx - halfX, cx - doorW / 2 - 0.1, cz + southZ - th / 2, cz + southZ + th / 2, glassMat);
+  const glassL = new THREE.Mesh(new THREE.BoxGeometry(glassW, wallH - 0.5, 0.1), glassMat);
+  glassL.position.set(cx - doorW / 2 - glassW / 2 - 0.1, (wallH - 0.5) / 2, cz + southZ);
+  scene.add(glassL);
+  wall(cx + doorW / 2 + 0.1, cx + halfX, cz + southZ - th / 2, cz + southZ + th / 2, glassMat);
+  const glassR = new THREE.Mesh(new THREE.BoxGeometry(glassW, wallH - 0.5, 0.1), glassMat);
+  glassR.position.set(cx + doorW / 2 + glassW / 2 + 0.1, (wallH - 0.5) / 2, cz + southZ);
+  scene.add(glassR);
+
+  wall(cx + halfX - th / 2, cx + halfX + th / 2, cz + southZ, cz + halfZ);
+  wall(cx - halfX - th / 2, cx - halfX + th / 2, cz + southZ, cz + halfZ);
+  wall(cx - halfX, cx + halfX, cz + halfZ - th / 2, cz + halfZ + th / 2);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(halfX * 2 + 0.6, 0.35, halfZ * 2 + 0.6), wallMat);
+  roof.position.set(cx, wallH + 0.17, cz);
+  roof.castShadow = true;
+  scene.add(roof);
+  const skylight = new THREE.Mesh(
+    new THREE.BoxGeometry(halfX * 2 - 6, 0.12, halfZ * 2 - 8),
+    new THREE.MeshStandardMaterial({ color: 0xf4f7ff, emissive: 0xdfe9ff, emissiveIntensity: 0.9 })
+  );
+  skylight.position.set(cx, wallH - 0.05, cz);
+  scene.add(skylight);
+
+  const sign = new THREE.Mesh(
+    new THREE.BoxGeometry(9, 1.2, 0.25),
+    new THREE.MeshStandardMaterial({ color: 0x35424e, roughness: 0.5, emissive: 0x1c2c3a, emissiveIntensity: 0.5 })
+  );
+  sign.position.set(cx, wallH - 0.9, cz + southZ - 0.3);
+  scene.add(sign);
+
+  const stalls = [
+    { x: -8, label: 'Buy a sandwich — $6  [E]', price: 6, boost: 150, msg: 'Sandwich bought — that will keep you going' },
+    { x: 0, label: 'Buy a soda — $2  [E]', price: 2, boost: 70, msg: 'Soda bought — refreshing' },
+    { x: 8, label: 'Buy a jacket — $60  [E]', price: 60, msg: null }
+  ];
+  const stallMat = new THREE.MeshStandardMaterial({ color: 0x5c4a38, roughness: 0.75 });
+  for (const st of stalls) {
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.1, 1.2), stallMat);
+    counter.position.set(cx + st.x, 0.55, cz + halfZ - 1.9);
+    counter.castShadow = true;
+    scene.add(counter);
+    addCollider(colliders, cx + st.x - 2.2, cz + halfZ - 2.6, cx + st.x + 2.2, cz + halfZ - 1.2);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 1.7), new THREE.MeshStandardMaterial({ color: 0x8a3a3a, roughness: 0.8 }));
+    awning.position.set(cx + st.x, 2.5, cz + halfZ - 2.1);
+    scene.add(awning);
+    interactables.push({
+      x: cx + st.x,
+      z: cz + halfZ - 3.6,
+      radius: 2.4,
+      label: () => st.label,
+      action() {
+        if (st.msg === null) {
+          if (game.wallet < 60) return 'Not enough money';
+          game.wallet -= 60;
+          playerJacket(game);
+          return 'New jacket — you look sharp';
+        }
+        if (game.wallet < st.price) return 'Not enough money';
+        game.wallet -= st.price;
+        game.coffeeUntil = Math.max(game.coffeeUntil, game.time + st.boost);
+        return st.msg;
+      }
+    });
+  }
+
+  for (const [px, pz] of [[-10, -4], [10, -4], [0, -7]]) {
+    const planter = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.5, 1.4),
+      new THREE.MeshStandardMaterial({ color: 0x6e5a44, roughness: 0.9 })
+    );
+    planter.position.set(cx + px, 0.25, cz + pz);
+    scene.add(planter);
+    const tree = makeTree(mulberry32(Math.floor(Math.abs(px * 31 + pz * 17) + 5)));
+    tree.position.set(cx + px, 0.45, cz + pz);
+    tree.scale.setScalar(0.8);
+    scene.add(tree);
+    addCollider(colliders, cx + px - 0.8, cz + pz - 0.8, cx + px + 0.8, cz + pz + 0.8);
+  }
+
+  for (const [bx, bz, rot] of [[-5, -6, 0], [5, -6, 0]]) {
+    const bench = makeBench();
+    bench.position.set(cx + bx, 0.24, cz + bz);
+    bench.rotation.y = rot;
+    scene.add(bench);
+  }
+
+  for (const lx of [-7, 0, 7]) {
+    const light = new THREE.PointLight(0xfff4e0, 14, 22, 2);
+    light.position.set(cx + lx, 5.2, cz);
+    scene.add(light);
+  }
+
+  const panelGeo = new THREE.BoxGeometry(2.1, 3.6, 0.08);
+  const panelL = new THREE.Mesh(panelGeo, glassMat);
+  panelL.position.set(cx - 1.05, 1.8, cz + southZ);
+  const panelR = new THREE.Mesh(panelGeo, glassMat);
+  panelR.position.set(cx + 1.05, 1.8, cz + southZ);
+  scene.add(panelL, panelR);
+
+  const door = {
+    x: cx,
+    z: cz + southZ,
+    auto: true,
+    openOffset: 2.2,
+    offset: 0,
+    target: 0,
+    update(dt) {
+      const diff = this.target - this.offset;
+      this.offset += Math.sign(diff) * Math.min(Math.abs(diff), dt * 2.6);
+      panelL.position.x = cx - 1.05 - this.offset;
+      panelR.position.x = cx + 1.05 + this.offset;
+    },
+    collider() {
+      return this.offset < 0.4
+        ? { x0: cx - 2.2, z0: cz + southZ - 0.15, x1: cx + 2.2, z1: cz + southZ + 0.15 }
+        : null;
+    }
+  };
+  doors.push(door);
+
+  const doorFront = { x: cx, z: cz + southZ - 2.5, indoor: false, links: [] };
+  const doorIn = { x: cx, z: cz + southZ + 1.5, indoor: true, links: [] };
+  const center = { x: cx, z: cz, indoor: true, links: [] };
+  const north = { x: cx, z: cz + 4, indoor: true, links: [] };
+  const west = { x: cx - 9, z: cz, indoor: true, links: [] };
+  const east = { x: cx + 9, z: cz, indoor: true, links: [] };
+  for (const p of [doorFront, doorIn, center, north, west, east]) {
+    p.id = waypoints.length;
+    waypoints.push(p);
+  }
+  const mallSidewalk = findNear(cx, cz + southZ - 7.5);
+  link(mallSidewalk, doorFront);
+  link(doorFront, doorIn);
+  link(doorIn, center);
+  link(center, north);
+  link(center, west);
+  link(center, east);
+}
+
+function playerJacket(game) {
+  game.jacketCount = (game.jacketCount || 0) + 1;
+}
+
 function buildClinic(scene, colliders, cx, cz) {
   const halfX = 7;
   const halfZ = 5;
@@ -764,7 +944,7 @@ export function buildCity(scene, game) {
     }
   };
 
-  const houseBlocks = { '0,-1': ['12 Alder Street', 2400], '1,0': ['8 Birch Lane', 3200], '-1,0': ['21 Cedar Court', 4100], '0,1': ['3 Dogwood Row', 5600] };
+  const houseBlocks = { '0,-1': ['12 Alder Street', 2400], '1,0': ['8 Birch Lane', 3200], '-1,0': ['21 Cedar Court', 4100] };
   let clinicSpawn = null;
   const ownedHouses = [];
 
@@ -780,6 +960,8 @@ export function buildCity(scene, game) {
         buildCafe(scene, colliders, c.x, c.z, game, doors, interactables);
       } else if (i === 1 && j === 1) {
         clinicSpawn = buildClinic(scene, colliders, c.x, c.z);
+      } else if (i === 0 && j === 1) {
+        buildMall(scene, colliders, c.x, c.z, game, doors, interactables, waypoints, findNear, link);
       } else if (houseBlocks[`${i},${j}`]) {
         const [name, price] = houseBlocks[`${i},${j}`];
         buildHouse(scene, colliders, c.x, c.z, game, doors, interactables, windowMats, rand, name, price, ownedHouses);
