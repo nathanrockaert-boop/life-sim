@@ -92,6 +92,7 @@ export class Npc {
     this.phase = rng() * Math.PI * 2;
     this.group.position.set(startNode.x, groundY(startNode.x, startNode.z), startNode.z);
     this.group.rotation.y = this.yaw;
+    this.group.scale.setScalar(0.92 + rng() * 0.14);
     scene.add(this.group);
   }
 
