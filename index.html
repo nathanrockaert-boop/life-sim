@@ -7,27 +7,66 @@
   <style>
     html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
     canvas { display: block; cursor: crosshair; }
-  </style>
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-      }
+    #boot {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center;
+      font-family: system-ui, sans-serif; color: #cfd6de; font-size: 18px;
+      background: #000; z-index: 50; padding: 24px;
     }
+    #boot small { color: #6c7682; margin-top: 10px; font-size: 13px; }
+  </style>
+  <script>
+    window.__bootError = function (msg) {
+      var b = document.getElementById('boot');
+      if (b) {
+        b.innerHTML = '<div><b style="color:#ff706b">The game could not start</b><br><small style="color:#aab3bd; font-size:13px">' +
+          String(msg).replace(/[<>]/g, '') + '</small></div>';
+      }
+    };
+    window.addEventListener('error', function (e) {
+      if (document.getElementById('boot')) window.__bootError(String((e && e.message) || e));
+    }, true);
+    window.addEventListener('unhandledrejection', function (e) {
+      if (document.getElementById('boot')) window.__bootError(String((e && e.reason && e.reason.message) || e.reason));
+    });
   </script>
 </head>
 <body>
+  <div id="boot">Loading the city…<small>Needs internet the first time. If this takes more than ~20 seconds, an error will appear here.</small></div>
   <script type="module">
-import * as THREE from 'three';
-import { Sky } from 'three/addons/objects/Sky.js';
+(async () => {
 
-export const BLOCK = 36;
-export const ROAD = 12;
-export const PITCH = BLOCK + ROAD;
-export const GRID_MIN = -2;
-export const GRID_MAX = 2;
-export const SIDEWALK_H = 0.12;
+let THREE;
+let Sky;
+{
+  const sources = [
+    ['https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js', 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/objects/Sky.js'],
+    ['https://unpkg.com/three@0.160.0/build/three.module.js', 'https://unpkg.com/three@0.160.0/examples/jsm/objects/Sky.js'],
+    ['https://esm.sh/three@0.160.0', 'https://esm.sh/three@0.160.0/examples/jsm/objects/Sky']
+  ];
+  let lastError = null;
+  for (const [threeUrl, skyUrl] of sources) {
+    try {
+      THREE = await import(threeUrl);
+      ({ Sky } = await import(skyUrl));
+      break;
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  if (!THREE) {
+    window.__bootError('Could not load the 3D library. Check your internet connection. (' + (lastError && lastError.message ? lastError.message : 'unknown') + ')');
+    throw lastError;
+  }
+}
+
+
+const BLOCK = 36;
+const ROAD = 12;
+const PITCH = BLOCK + ROAD;
+const GRID_MIN = -2;
+const GRID_MAX = 2;
+const SIDEWALK_H = 0.12;
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -40,11 +79,11 @@ function mulberry32(seed) {
   };
 }
 
-export function blockCenter(i, j) {
+function blockCenter(i, j) {
   return { x: i * PITCH, z: j * PITCH };
 }
 
-export function groundY(x, z) {
+function groundY(x, z) {
   const half = BLOCK / 2;
   const fi = Math.round(x / PITCH);
   const fj = Math.round(z / PITCH);
@@ -168,7 +207,7 @@ function addCollider(colliders, x0, z0, x1, z1) {
   colliders.push({ x0, z0, x1, z1 });
 }
 
-export function makeCar(rand) {
+function makeCar(rand) {
   const g = new THREE.Group();
   const colors = [0x992222, 0x223366, 0xdddddd, 0x222222, 0x777777, 0x2a6e4f, 0xb07830, 0x50424e];
   const bodyMat = new THREE.MeshStandardMaterial({
@@ -661,7 +700,7 @@ function buildClinic(scene, colliders, cx, cz) {
   return { x: cx, z: cz + 0.5 };
 }
 
-export function buildCity(scene, game) {
+function buildCity(scene, game) {
   const rand = mulberry32(1337);
   const colliders = [];
   const waypoints = [];
@@ -989,7 +1028,7 @@ function makeHuman(rand) {
   return { group: g, torso, head, legL, legR, armL, armR };
 }
 
-export class Npc {
+class Npc {
   constructor(scene, waypoints, startNode, rng) {
     this.rng = rng;
     this.wp = waypoints;
@@ -1091,7 +1130,7 @@ export class Npc {
   }
 }
 
-export function spawnNpcs(scene, waypoints, cafeDoor, cafeInside, count, seed) {
+function spawnNpcs(scene, waypoints, cafeDoor, cafeInside, count, seed) {
   let s = seed >>> 0;
   const rng = () => {
     s = (s * 1664525 + 1013904223) >>> 0;
@@ -1170,7 +1209,7 @@ function makePlayerBody() {
   return { group: g, limbs };
 }
 
-export class Player {
+class Player {
   constructor(scene, camera, colliders, domElement, game) {
     this.game = game || null;
     this.camera = camera;
@@ -1308,6 +1347,113 @@ export class Player {
         this.pos.y + EYE_HEIGHT + bob + dir.y,
         this.pos.z + dir.z
       );
+    }
+  }
+}
+
+
+const HEADS = [Math.PI / 2, 0, -Math.PI / 2, Math.PI];
+const BRAKE = 7;
+const ACCEL = 4;
+
+function ringPos(r, p) {
+  const side = 2 * r;
+  const per = 4 * side;
+  p = ((p % per) + per) % per;
+  const i = Math.floor(p / side);
+  const a = p - i * side - r;
+  if (i === 0) return { x: a, z: -r, i };
+  if (i === 1) return { x: r, z: a, i };
+  if (i === 2) return { x: -a, z: r, i };
+  return { x: -r, z: -a, i };
+}
+
+class Traffic {
+  constructor(scene, rand) {
+    this.cars = [];
+    const spawn = (r, count, speed, dir) => {
+      for (let k = 0; k < count; k++) {
+        const mesh = makeCar(rand);
+        scene.add(mesh);
+        this.cars.push({
+          mesh,
+          r,
+          dir,
+          cruise: speed,
+          v: speed,
+          p: (k * 8 * r) / count,
+          x: 0,
+          z: 0,
+          honkAt: -10
+        });
+      }
+    };
+    spawn(122.75, 5, 10, 1);
+    spawn(74.75, 3, 8, -1);
+  }
+
+  update(dt, player, game, hooks) {
+    for (const car of this.cars) {
+      const pos0 = ringPos(car.r, car.p);
+      const h = HEADS[pos0.i] + (car.dir === -1 ? Math.PI : 0);
+      const fx = Math.sin(h);
+      const fz = Math.cos(h);
+      const dx = player.pos.x - car.x;
+      const dz = player.pos.z - car.z;
+      const fwd = dx * fx + dz * fz;
+      const lat = Math.abs(dx * Math.cos(h) - dz * Math.sin(h));
+      let obstacle = Infinity;
+      if (fwd > 0 && fwd < 45 && lat < 2.6) obstacle = fwd - 3;
+      const per = 8 * car.r;
+      for (const other of this.cars) {
+        if (other === car || other.r !== car.r) continue;
+        let gap = ((other.p - car.p) * car.dir) % per;
+        if (gap < 0) gap += per;
+        if (gap < 16 && gap - 6 < obstacle) obstacle = gap - 6;
+      }
+
+      const stopDist = (car.v * car.v) / (2 * BRAKE);
+      let target = car.cruise;
+      if (game.time < (car.resumeAt || 0)) target = 0;
+      else if (obstacle < Infinity) {
+        const cannotStop = obstacle < stopDist + 0.5 && obstacle > 2 && car.v > 5;
+        if (cannotStop) {
+          if (obstacle < 10 && game.time > car.honkAt + 2) {
+            car.honkAt = game.time;
+            hooks.onHonk();
+          }
+        } else {
+          const vSafe = obstacle <= 1.5 ? 0 : Math.sqrt(2 * BRAKE * (obstacle - 1.5));
+          target = Math.min(car.cruise, vSafe);
+        }
+      }
+      if (car.v > target) car.v = Math.max(target, car.v - BRAKE * dt);
+      else car.v = Math.min(car.cruise, car.v + ACCEL * dt);
+
+      car.p += car.v * car.dir * dt;
+      const pos = ringPos(car.r, car.p);
+      const rx = Math.cos(h) * 2.6;
+      const rz = -Math.sin(h) * 2.6;
+      car.x = pos.x + rx;
+      car.z = pos.z + rz;
+      car.mesh.position.set(car.x, 0, car.z);
+      car.mesh.rotation.y = h;
+
+      const dist = Math.hypot(player.pos.x - car.x, player.pos.z - car.z);
+      if (dist < 2.4 && car.v > 3.5) {
+        if (game.time > (game.accidentCooldown || 0)) {
+          game.accidentCooldown = game.time + 3;
+          const impact = car.v;
+          car.resumeAt = game.time + 12;
+          car.v = 0;
+          hooks.onAccident({ speed: impact, severe: impact > 8.5 });
+        }
+      } else if (dist < 2.4 && car.v > 0.2 && dist > 0.001) {
+        const px = player.pos.x - car.x;
+        const pz = player.pos.z - car.z;
+        player.pos.x = car.x + (px / dist) * 2.4;
+        player.pos.z = car.z + (pz / dist) * 2.4;
+      }
     }
   }
 }
@@ -1832,6 +1978,10 @@ function animate() {
 animate();
 
 
+document.getElementById('boot').remove();
+})().catch(function (e) {
+  window.__bootError(String((e && e.message) || e));
+});
   </script>
 </body>
 </html>
