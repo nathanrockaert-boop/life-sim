@@ -12,7 +12,9 @@ A small 3D city prototype: walk a city as a human among humans. No HUD, no menus
 
 ## Run it
 
-Any static file server works, e.g.:
+**Easiest:** download the repo as a ZIP (green **Code** button → **Download ZIP**), unzip it, and **double-click `index.html`**. That's it — the whole game is in that one file. (Internet needed once, to load the Three.js library from a CDN.)
+
+Alternative — serve the folder:
 
 ```bash
 npx serve .
@@ -20,7 +22,7 @@ npx serve .
 python3 -m http.server 8000
 ```
 
-Then open `http://localhost:8000` (or `:3000` for `serve`) in a desktop browser. Three.js loads from a CDN, so an internet connection is needed the first time.
+Then open `http://localhost:8000` (or `:3000` for `serve`) in a desktop browser.
 
 ## Controls
 
@@ -40,4 +42,4 @@ Then open `http://localhost:8000` (or `:3000` for `serve`) in a desktop browser.
 
 ## Stack
 
-Plain [Three.js](https://threejs.org) ES modules, no build step.
+Plain [Three.js](https://threejs.org). `index.html` is a single self-contained file built from the modules in `src/` — edit `src/`, rebuild `index.html`, or just edit `index.html` directly.
