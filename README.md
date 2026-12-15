@@ -4,7 +4,9 @@ A small 3D city prototype: walk a city as a human among humans. No HUD, no menus
 
 ## What's in this PoC
 
-- A 5x5-block city with roads, sidewalks, parked cars, trees, streetlights, and varied buildings
+- A 5x5-block city with textured asphalt and sidewalks, lane markings, crosswalks, parked cars, trees, streetlights, and varied buildings with rooftop clutter
+- **Full day/night cycle** (8-minute days): moving sun, physical sky, stars, moonlight — windows light up and streetlamps glow after dark
+- Filmic tone mapping (ACES) and physically-based lighting
 - **One enterable building** (the café at the center block, marked by a green sign) with a full interior — counter, table, lights, and NPCs that go inside, linger, and leave
 - **22 human NPCs** walking sidewalk routes with natural idle pauses and walk-cycle animation
 - **First-person and third-person camera**, switchable
