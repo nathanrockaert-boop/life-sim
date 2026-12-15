@@ -70,7 +70,7 @@ function makeHuman(rand) {
   armR.position.set(0.27, 1.46, 0);
   g.add(legL, legR, armL, armR);
 
-  return { group: g, legL, legR, armL, armR };
+  return { group: g, torso, head, legL, legR, armL, armR };
 }
 
 export class Npc {
@@ -79,6 +79,8 @@ export class Npc {
     this.wp = waypoints;
     const human = makeHuman(rng);
     this.group = human.group;
+    this.torso = human.torso;
+    this.head = human.head;
     this.legs = [human.legL, human.legR];
     this.arms = [human.armL, human.armR];
     this.speed = 1.2 + rng() * 0.8;
@@ -92,6 +94,7 @@ export class Npc {
     this.phase = rng() * Math.PI * 2;
     this.group.position.set(startNode.x, groundY(startNode.x, startNode.z), startNode.z);
     this.group.rotation.y = this.yaw;
+    this.group.scale.setScalar(0.92 + rng() * 0.14);
     scene.add(this.group);
   }
 
@@ -157,10 +160,18 @@ export class Npc {
     this.legs[1].rotation.x = -swing;
     this.arms[0].rotation.x = -swing * 0.7;
     this.arms[1].rotation.x = swing * 0.7;
+    if (this.state === 'idle') {
+      this.torso.scale.y = 1 + Math.sin(time * 1.8 + this.phase) * 0.015;
+      this.head.rotation.y = Math.sin(time * 0.55 + this.phase) * 0.5;
+    } else {
+      this.torso.scale.y = 1;
+      this.head.rotation.y *= 0.9;
+    }
+    const sway = Math.sin(time * 1.2 + this.phase) * 0.02;
     const bob = Math.abs(Math.sin(this.phase)) * 0.035;
     const gy = groundY(this.pos.x, this.pos.y);
     this.group.position.set(this.pos.x, gy + bob, this.pos.y);
-    this.group.rotation.y = this.yaw;
+    this.group.rotation.set(sway, this.yaw, 0);
   }
 }
 
