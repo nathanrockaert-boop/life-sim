@@ -8,47 +8,83 @@ const RUN_SPEED = 6.0;
 
 function makePlayerBody() {
   const g = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: 0xe0ac82, roughness: 0.8 });
-  const shirt = new THREE.MeshStandardMaterial({ color: 0x35507a, roughness: 0.9 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xe0ac82, roughness: 0.65 });
+  const shirt = new THREE.MeshStandardMaterial({ color: 0x35507a, roughness: 0.85 });
   const pants = new THREE.MeshStandardMaterial({ color: 0x2b3140, roughness: 0.9 });
-  const hair = new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 1 });
+  const hair = new THREE.MeshStandardMaterial({ color: 0x14100d, roughness: 1 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.7 });
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 0.24), shirt);
-  torso.position.y = 1.18;
-  torso.castShadow = true;
-  g.add(torso);
-
-  const hips = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.22, 0.24), pants);
-  hips.position.y = 0.82;
+  const hips = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), pants);
+  hips.position.y = 0.88;
+  hips.scale.set(1, 0.7, 0.8);
   hips.castShadow = true;
   g.add(hips);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), skin);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.165, 0.34, 4, 10), shirt);
+  torso.position.y = 1.2;
+  torso.scale.set(1.15, 1, 0.78);
+  torso.castShadow = true;
+  g.add(torso);
+
+  for (const sx of [-1, 1]) {
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), shirt);
+    shoulder.position.set(sx * 0.21, 1.4, 0);
+    shoulder.castShadow = true;
+    g.add(shoulder);
+  }
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.09, 8), skin);
+  neck.position.y = 1.51;
+  g.add(neck);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), skin);
   head.position.y = 1.66;
-  head.scale.set(0.85, 1.1, 0.95);
+  head.scale.set(0.88, 1.08, 0.94);
   head.castShadow = true;
   g.add(head);
 
-  const hairMesh = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 10), hair);
-  hairMesh.position.y = 1.69;
-  hairMesh.scale.set(0.87, 0.9, 0.97);
-  g.add(hairMesh);
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.3 });
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 6, 5), eyeMat);
+    eye.position.set(sx * 0.045, 1.68, 0.108);
+    g.add(eye);
+  }
 
-  const legGeo = new THREE.BoxGeometry(0.15, 0.72, 0.15);
-  const armGeo = new THREE.BoxGeometry(0.11, 0.58, 0.11);
+  const hairDome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62),
+    hair
+  );
+  hairDome.position.y = 1.665;
+  hairDome.scale.set(0.95, 1.15, 0.98);
+  hairDome.rotation.x = -0.12;
+  g.add(hairDome);
+
   const limbs = [];
-  for (const [mat, geo, x, y] of [
-    [pants, legGeo, -0.11, 0.72], [pants, legGeo, 0.11, 0.72],
-    [shirt, armGeo, -0.27, 1.46], [shirt, armGeo, 0.27, 1.46]
-  ]) {
+  const limbSpecs = [
+    [pants, 0.068, 0.5, null, -0.1, 0.86], [pants, 0.068, 0.5, null, 0.1, 0.86],
+    [shirt, 0.048, 0.36, skin, -0.25, 1.4], [shirt, 0.048, 0.36, skin, 0.25, 1.4]
+  ];
+  for (const [mat, radius, length, tip, x, y] of limbSpecs) {
     const pivot = new THREE.Group();
-    const m = new THREE.Mesh(geo, mat);
-    m.position.y = -(geo.parameters.height) / 2;
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 4, 8), mat);
+    m.position.y = -(length / 2 + radius * 0.5);
     m.castShadow = true;
     pivot.add(m);
+    if (tip) {
+      const t = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.05, 8, 6), tip);
+      t.position.y = -(length + radius * 1.4);
+      t.castShadow = true;
+      pivot.add(t);
+    }
     pivot.position.set(x, y, 0);
     g.add(pivot);
     limbs.push(pivot);
+  }
+  for (const idx of [0, 1]) {
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.24), shoeMat);
+    shoe.position.set(0, -0.77, 0.05);
+    shoe.castShadow = true;
+    limbs[idx].add(shoe);
   }
   return { group: g, limbs };
 }

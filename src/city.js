@@ -89,28 +89,38 @@ function sidewalkTexture() {
 
 function buildingTextures(rand) {
   const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
+  c.width = 128;
+  c.height = 128;
   const g = c.getContext('2d');
-  g.fillStyle = '#8a8d91';
-  g.fillRect(0, 0, 64, 64);
-  for (let y = 4; y < 64; y += 16) {
-    for (let x = 4; x < 64; x += 16) {
-      g.fillStyle = rand() < 0.25 ? '#9fb4c4' : '#2c3540';
-      g.fillRect(x, y, 9, 10);
+  g.fillStyle = '#93969b';
+  g.fillRect(0, 0, 128, 128);
+  g.fillStyle = 'rgba(70,72,76,0.5)';
+  for (let x = 0; x < 128; x += 32) g.fillRect(x, 0, 3, 128);
+  for (let y = 0; y < 128; y += 32) g.fillRect(0, y, 128, 2);
+  for (let y = 6; y < 128; y += 32) {
+    for (let x = 8; x < 128; x += 32) {
+      g.fillStyle = '#6a6d72';
+      g.fillRect(x - 2, y - 2, 18, 20);
+      const grad = g.createLinearGradient(x, y, x, y + 16);
+      grad.addColorStop(0, rand() < 0.5 ? '#3d4d5e' : '#4e6072');
+      grad.addColorStop(1, '#22303e');
+      g.fillStyle = grad;
+      g.fillRect(x, y, 14, 16);
+      g.fillStyle = 'rgba(255,255,255,0.18)';
+      g.fillRect(x, y, 14, 3);
     }
   }
   const e = document.createElement('canvas');
-  e.width = 64;
-  e.height = 64;
+  e.width = 128;
+  e.height = 128;
   const ge = e.getContext('2d');
   ge.fillStyle = '#000000';
-  ge.fillRect(0, 0, 64, 64);
-  for (let y = 4; y < 64; y += 16) {
-    for (let x = 4; x < 64; x += 16) {
-      if (rand() < 0.3) {
+  ge.fillRect(0, 0, 128, 128);
+  for (let y = 6; y < 128; y += 32) {
+    for (let x = 8; x < 128; x += 32) {
+      if (rand() < 0.28) {
         ge.fillStyle = rand() < 0.5 ? '#ffd9a0' : '#cfe0ee';
-        ge.fillRect(x, y, 9, 10);
+        ge.fillRect(x, y, 14, 16);
       }
     }
   }
@@ -120,7 +130,7 @@ function buildingTextures(rand) {
   const emissiveMap = new THREE.CanvasTexture(e);
   emissiveMap.wrapS = THREE.RepeatWrapping;
   emissiveMap.wrapT = THREE.RepeatWrapping;
-  const repeat = [2 + Math.floor(rand() * 4), 3 + Math.floor(rand() * 6)];
+  const repeat = [1 + Math.floor(rand() * 3), 2 + Math.floor(rand() * 4)];
   map.repeat.set(repeat[0], repeat[1]);
   emissiveMap.repeat.set(repeat[0], repeat[1]);
   return { map, emissiveMap };
@@ -146,32 +156,73 @@ function addCollider(colliders, x0, z0, x1, z1) {
   colliders.push({ x0, z0, x1, z1 });
 }
 
+export const carHeadlightMat = new THREE.MeshStandardMaterial({
+  color: 0xfff6d8,
+  emissive: 0xffedbb,
+  emissiveIntensity: 0.35
+});
+const carTaillightMat = new THREE.MeshStandardMaterial({
+  color: 0x801515,
+  emissive: 0xff2a1a,
+  emissiveIntensity: 0.35
+});
+const carTrimMat = new THREE.MeshStandardMaterial({ color: 0x1d2126, roughness: 0.5, metalness: 0.6 });
+const carGlassMat = new THREE.MeshStandardMaterial({ color: 0x10171f, roughness: 0.1, metalness: 0.7 });
+
 export function makeCar(rand) {
   const g = new THREE.Group();
   const colors = [0x992222, 0x223366, 0xdddddd, 0x222222, 0x777777, 0x2a6e4f, 0xb07830, 0x50424e];
   const bodyMat = new THREE.MeshStandardMaterial({
     color: colors[Math.floor(rand() * colors.length)],
-    roughness: 0.35,
-    metalness: 0.5
+    roughness: 0.3,
+    metalness: 0.55
   });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.55, 4.2), bodyMat);
-  body.position.y = 0.55;
-  body.castShadow = true;
-  g.add(body);
-  const cabin = new THREE.Mesh(
-    new THREE.BoxGeometry(1.6, 0.5, 2),
-    new THREE.MeshStandardMaterial({ color: 0x141c24, roughness: 0.15, metalness: 0.6 })
-  );
-  cabin.position.set(0, 1.05, -0.2);
+
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.42, 4.25), bodyMat);
+  lower.position.y = 0.52;
+  lower.castShadow = true;
+  g.add(lower);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.3, 4.05), bodyMat);
+  hood.position.y = 0.82;
+  hood.castShadow = true;
+  g.add(hood);
+  const cabin = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), carGlassMat);
+  cabin.scale.set(0.72, 0.42, 1.05);
+  cabin.position.set(0, 1.06, -0.25);
   cabin.castShadow = true;
   g.add(cabin);
-  const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12);
-  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
-  for (const [wx, wz] of [[-0.85, 1.4], [0.85, 1.4], [-0.85, -1.4], [0.85, -1.4]]) {
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.06, 1.85), bodyMat);
+  roof.position.set(0, 1.24, -0.25);
+  g.add(roof);
+
+  for (const z of [2.1, -2.1]) {
+    const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.2, 0.18), carTrimMat);
+    bumper.position.set(0, 0.42, z);
+    g.add(bumper);
+  }
+  for (const sx of [-1, 1]) {
+    const light = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), carHeadlightMat);
+    light.scale.set(1, 0.7, 0.5);
+    light.position.set(sx * 0.55, 0.78, 2.12);
+    g.add(light);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.05), carTaillightMat);
+    tail.position.set(sx * 0.55, 0.8, -2.14);
+    g.add(tail);
+  }
+
+  const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 14);
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0e0e10, roughness: 0.9 });
+  const hubGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.26, 10);
+  const hubMat = new THREE.MeshStandardMaterial({ color: 0xb8bcc2, roughness: 0.3, metalness: 0.8 });
+  for (const [wx, wz] of [[-0.86, 1.45], [0.86, 1.45], [-0.86, -1.45], [0.86, -1.45]]) {
     const w = new THREE.Mesh(wheelGeo, wheelMat);
     w.rotation.z = Math.PI / 2;
-    w.position.set(wx, 0.32, wz);
+    w.position.set(wx, 0.33, wz);
     g.add(w);
+    const hub = new THREE.Mesh(hubGeo, hubMat);
+    hub.rotation.z = Math.PI / 2;
+    hub.position.set(wx, 0.33, wz);
+    g.add(hub);
   }
   return g;
 }

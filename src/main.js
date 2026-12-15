@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { buildCity } from './city.js';
+import { buildCity, carHeadlightMat } from './city.js';
 import { spawnNpcs } from './npc.js';
 import { Player } from './player.js';
 import { Traffic } from './traffic.js';
@@ -468,6 +468,7 @@ function animate() {
   for (const m of city.windowMats) m.emissiveIntensity = nightFactor * 0.75;
   city.bulbMat.emissiveIntensity = 0.15 + nightFactor * 2.6;
   for (const pl of city.streetPointLights) pl.intensity = nightFactor * 22;
+  carHeadlightMat.emissiveIntensity = 0.35 + nightFactor * 2.4;
 
   const cafeDx = player.pos.x - city.cafeDoorPoint.x;
   const cafeDz = player.pos.z - city.cafeDoorPoint.z;
